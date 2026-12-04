@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.t{position:absolute;color:#efede7;font-family:'Noto Serif Display Variable',Georgia,serif;font-weight:300;white-space:nowrap;
+  --m:calc(var(--p,0)*150% - 50%);-webkit-mask-image:linear-gradient(90deg,#000 var(--m),transparent calc(var(--m) + 50%));mask-image:linear-gradient(90deg,#000 var(--m),transparent calc(var(--m) + 50%))}
+.t.dark{color:#151514}
+.cap{left:6.2vw;bottom:9vh;font-size:3.6vh;letter-spacing:-.012em}
+.cap small{display:block;font-family:'Inter Tight Variable',Arial,sans-serif;font-size:1.3vh;letter-spacing:.32em;text-transform:uppercase;opacity:.72;margin-bottom:1.5vh}
+.mid{left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:5vh;letter-spacing:-.02em}
+.mid small{display:block;font-family:'Inter Tight Variable',Arial,sans-serif;font-size:1.3vh;letter-spacing:.34em;text-transform:uppercase;opacity:.7;margin-top:2.4vh}
+#crest{position:absolute;left:50%;top:40%;width:8.4vh;transform:translate(-50%,-50%);color:#efede7;opacity:0}
+#crest svg{width:100%;height:auto;display:block;overflow:visible}
+.rs{font-family:'Noto Serif Display Variable',serif;font-size:27px;font-weight:300;fill:currentColor;letter-spacing:-.02em}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="crest"><svg viewBox="0 0 60 76"><path d="M4 3.5 H56 V40 C56 57 43 67.5 30 72.5 C17 67.5 4 57 4 40 Z" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 7.5 H52 V40 C52 54.5 41 63.6 30 68 C19 63.6 8 54.5 8 40 Z" fill="none" stroke="currentColor" stroke-width="0.5"/><text x="30" y="44" text-anchor="middle" class="rs">R<tspan dx="1">S</tspan></text><rect x="31.5" y="33.6" width="14" height="4.6" fill="currentColor"/><path d="M17 52.5 H43" stroke="currentColor" stroke-width="0.5"/></svg></div>
+<div class="t cap" id="t1"><small>A student run group</small>Coaching and file cutting</div>
+<div class="t cap dark" id="t2"><small>Phil, high theory, tricks</small>Taught by debaters who read it</div>
+<div class="t cap" id="t3"><small>Five TOC bids this season</small>By small schools, for small schools</div>
+<div class="t mid" id="t4">Redacted for Safety<small>High quality work at a lower cost</small></div>
+<script type="module" src="./reel.ts"></script>
+</body></html>
