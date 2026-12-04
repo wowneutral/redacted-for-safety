@@ -274,6 +274,13 @@ export function checkReveal() {
   const vh = window.innerHeight
   watched.forEach((e) => {
     const r = e.getBoundingClientRect()
-    if (r.top < vh * 0.88) { e.setAttribute('data-in', ''); watched.delete(e) }
+    if (r.top < vh * 0.88) {
+      e.setAttribute('data-in', ''); watched.delete(e)
+      // once a sweep has finished, drop its masks: masked layers cost a repaint on every scroll
+      if (e.classList.contains('sweep')) {
+        const lines = e.querySelectorAll('.sl').length
+        setTimeout(() => e.setAttribute('data-done', ''), 2400 + lines * 160 + (parseFloat(getComputedStyle(e).getPropertyValue('--d')) || 0) * 1000)
+      }
+    }
   })
 }

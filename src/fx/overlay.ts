@@ -9,11 +9,9 @@ const RELIEFS = import.meta.glob('../assets/relief/*.png', { eager: true, query:
 const CAPTURE = typeof location !== 'undefined' && location.search.includes('capture')
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`
-const FRAG = `
+// noise, Voronoi and the crack pattern, shared by the bake and the live pass
+const COMMON = `
 precision highp float;
-uniform vec2 uRes; uniform float uTime; uniform float uOpen; uniform float uSpin; uniform vec2 uPtr;
-uniform vec2 uSC; uniform float uSR; uniform float uSOut; uniform float uSeed; uniform sampler2D uW; uniform float uDpr;
-
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 h22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1,311.7)), dot(p, vec2(269.5,183.3)))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -43,13 +41,40 @@ vec2 crack(vec2 q){
 }
 float crackAt(vec2 q){ return crack(q).x; }
 
-float hgt(vec2 q){
-  float S = max(uRes.x, uRes.y) * 1.18;
-  vec2 uv = q / S + .5;
+`
+
+/* Bake: the backdrop (relief normals, cracks, halo) never changes, it only turns. So it is
+   computed once into a texture and the live pass just samples and lights it. */
+const BAKE_H = COMMON + `
+uniform sampler2D uW; uniform float uWS; uniform float uBS; uniform float uN;
+void main(){
+  vec2 q = (gl_FragCoord.xy / uN - .5) * uBS;
+  vec2 uv = q / uWS + .5;
   float r = 0.;
   if (uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1.) r = texture2D(uW, uv).r;
-  return r * 30. + (fbm(q * .012) - .5) * 4. - crackAt(q) * 2.5;
-}
+  vec2 ck = crack(q);
+  float h = clamp((r * 30. + (fbm(q * .012) - .5) * 4. - ck.x * 2.5 + 4.) / 40., 0., .9999);
+  float hi = floor(h * 255.) / 255.;
+  gl_FragColor = vec4(hi, (h - hi) * 255., ck.x, ck.y);
+}`
+
+const BAKE_N = `
+precision highp float;
+uniform sampler2D uA; uniform float uBS; uniform float uN;
+float H(vec2 uv){ vec4 t = texture2D(uA, uv); return (t.r + t.g / 255.) * 40.; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uN;
+  float d = 1. / uN, e = uBS / uN;
+  float hx = H(uv + vec2(d, 0.)) - H(uv - vec2(d, 0.));
+  float hy = H(uv + vec2(0., d)) - H(uv - vec2(0., d));
+  vec3 n = normalize(vec3(-hx / (2. * e), -hy / (2. * e), 1.));
+  vec4 t = texture2D(uA, uv);
+  gl_FragColor = vec4(n.xy * .5 + .5, t.b, t.a);
+}`
+
+const FRAG = COMMON + `
+uniform vec2 uRes; uniform float uTime; uniform float uOpen; uniform float uSpin; uniform vec2 uPtr;
+uniform vec2 uSC; uniform float uSR; uniform float uSOut; uniform float uSeed; uniform sampler2D uB; uniform float uBS; uniform float uDpr;
 
 void main(){
   vec2 scr = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr;   // css px, y down
@@ -62,34 +87,29 @@ void main(){
     vec2 dv = scr - corner; float rr = length(dv);
     float ang = atan(dv.y, -dv.x);
     float R = uOpen * length(res) * 1.12;
-    float edge = R + 70. * (fbm(vec2(ang * 3.2, uSeed)) - .5) * smoothstep(0., .25, uOpen) + 18. * (fbm(dv * .02) - .5);
+    float edge = R + 70. * (vn(vec2(ang * 3.2, uSeed)) * .7 + vn(vec2(ang * 9., uSeed)) * .3 - .5) * smoothstep(0., .25, uOpen) + 18. * (vn(dv * .02) - .5);
     float m = 1. - smoothstep(edge - 2., edge + 2., rr);
     if (m > 0.) {
       vec2 c = res * .5;
       vec2 q = rot(uSpin) * (scr - c);
-      float e = 1.5;
-      float h = hgt(q);
-      float hx = hgt(q + vec2(e, 0.)) - hgt(q - vec2(e, 0.));
-      float hy = hgt(q + vec2(0., e)) - hgt(q - vec2(0., e));
-      vec3 n = normalize(vec3(-hx / (2. * e), hy / (2. * e), 1.));
-      // the light turns with the wreath a little less than the wreath does, so it slides over the forms
+      vec4 b = texture2D(uB, q / uBS + .5);
+      vec2 nxy = b.xy * 2. - 1.;
+      vec3 n = vec3(nxy, sqrt(max(0., 1. - dot(nxy, nxy))));
+      n.y = -n.y;
+      // the light turns a little less than the wreath does, so it slides over the forms
       vec3 L = normalize(vec3(rot(-uSpin * .35) * vec2(-.6, .55), .5));
-      float d = max(dot(n, L), 0.);
-      vec3 base = vec3(.062, .061, .059) + (fbm(q * .004) - .5) * .02;
-      vec3 c0 = base * (.45 + 1.6 * d);
-      vec3 H = normalize(L + vec3(0., 0., 1.));
+      vec3 Lq = L;
+      float d = max(dot(n, Lq), 0.);
+      vec3 c0 = vec3(.062, .061, .059) * (.45 + 1.6 * d);
+      vec3 H = normalize(Lq + vec3(0., 0., 1.));
       c0 += pow(max(dot(n, H), 0.), 40.) * .05;
       // light through the cracks, stronger near the pointer and breathing slowly
-      vec2 ck = crack(q); float cr = ck.x;
       float near = exp(-pow(length(scr - uPtr) / 340., 2.));
-      float pulse = .75 + .25 * sin(uTime * .9 + fbm(q * .003) * 6.);
+      float pulse = .75 + .25 * sin(uTime * .9 + q.x * .006 + q.y * .004);
       vec3 warm = vec3(1., .93, .8);
-      c0 += warm * cr * (.55 * pulse + .9 * near);
-      // a soft halo around each crack
-      c0 += warm * ck.y * (.045 + .12 * near);
-      // vignette
+      c0 += warm * b.z * (.55 * pulse + .9 * near);
+      c0 += warm * b.w * (.045 + .12 * near);
       c0 *= 1. - .45 * pow(length((scr - c) / res), 2.);
-      // a fine bright rim rides the opening edge
       c0 += warm * exp(-abs(rr - edge) / 5.) * .35 * (1. - smoothstep(.8, 1., uOpen));
       col = c0; a = m;
     }
@@ -101,11 +121,9 @@ void main(){
     float ang = atan(dv.y, dv.x);
     vec2 dir = dv / max(r, 1.);
     float edge = uSR * (1. + .38 * (fbm(dir * 2.4 + uSeed) - .5));
-    // spikes thrown out in a few directions
     edge += uSR * .55 * pow(vn(vec2(ang * 7.5, uSeed * 3.)), 7.);
-    edge += 22. * (fbm(dv * .018) - .5);
+    edge += 22. * (vn(dv * .018) * .65 + vn(dv * .05) * .35 - .5);
     float ink = 1. - smoothstep(edge - 1.5, edge + 1.5, r);
-    // droplets beyond the edge
     float rr = r - edge;
     if (rr > 0.) {
       vec2 g = scr / 26.; vec2 id = floor(g); vec2 o = h22(id + uSeed);
@@ -114,14 +132,13 @@ void main(){
       float on = step(.62, h2(id + 4.1)) * smoothstep(uSR * .55, 0., rr);
       ink = max(ink, (1. - smoothstep(rad - .03, rad + .03, dd)) * on);
     }
-    // on the way out the ink breaks up into holes
-    float n2 = fbm(scr * .006 + uSeed) * .8 + .2 * vn(scr * .05);
-    ink *= smoothstep(uSOut * 1.15 - .06, uSOut * 1.15 + .06, n2);
-    vec3 inkc = vec3(.035, .034, .033);
-    col = mix(col, inkc, ink);
+    if (uSOut > 0.) {
+      float n2 = vn(scr * .006 + uSeed) * .55 + vn(scr * .013) * .25 + .2 * vn(scr * .05);
+      ink *= smoothstep(uSOut * 1.15 - .06, uSOut * 1.15 + .06, n2);
+    }
+    col = mix(col, vec3(.035, .034, .033), ink);
     a = max(a, ink);
   }
-  // grain
   col += (h2(scr * uDpr + fract(uTime) * 61.) - .5) * .015 * a;
   gl_FragColor = vec4(col * a, a);
 }`
@@ -174,6 +191,33 @@ function bakeWreath(imgs: HTMLImageElement[]) {
   return out
 }
 
+let bakeH: WebGLProgram | null = null
+let bakeN: WebGLProgram | null = null
+let wreathTex: WebGLTexture | null = null
+const rt: { tex: WebGLTexture; fbo: WebGLFramebuffer }[] = []
+let bakedFor = 0        // diagonal (css px) the backdrop was baked for; 0 = not yet
+let bakeSide = 1
+let wreathReady = false
+const BN = 2048
+
+function compile(src: string, type: number) {
+  const s = gl!.createShader(type)!
+  gl!.shaderSource(s, src); gl!.compileShader(s)
+  if (!gl!.getShaderParameter(s, gl!.COMPILE_STATUS)) throw new Error(gl!.getShaderInfoLog(s) ?? 'shader')
+  return s
+}
+function link(frag: string) {
+  const p = gl!.createProgram()!
+  gl!.attachShader(p, compile(VERT, gl!.VERTEX_SHADER)); gl!.attachShader(p, compile(frag, gl!.FRAGMENT_SHADER))
+  gl!.bindAttribLocation(p, 0, 'p'); gl!.linkProgram(p)
+  return p
+}
+function texParams() {
+  const g = gl!
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR)
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE)
+}
+
 function init() {
   if (gl || failed) return !!gl
   canvas = document.createElement('canvas')
@@ -182,26 +226,29 @@ function init() {
   document.body.appendChild(canvas)
   gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
   if (!gl) { failed = true; canvas.remove(); return false }
-  const sh = (type: number, src: string) => { const s = gl!.createShader(type)!; gl!.shaderSource(s, src); gl!.compileShader(s); if (!gl!.getShaderParameter(s, gl!.COMPILE_STATUS)) throw new Error(gl!.getShaderInfoLog(s) ?? 'shader'); return s }
-  try {
-    prog = gl.createProgram()!
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog)
-  } catch (e) { console.warn(e); failed = true; return false }
-  gl.useProgram(prog)
+  try { prog = link(FRAG); bakeH = link(BAKE_H); bakeN = link(BAKE_N) } catch (e) { console.warn(e); failed = true; return false }
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-  ;['uRes', 'uTime', 'uOpen', 'uSpin', 'uPtr', 'uSC', 'uSR', 'uSOut', 'uSeed', 'uW', 'uDpr'].forEach((k) => (U[k] = gl!.getUniformLocation(prog!, k)))
-  // wreath texture: blank until the reliefs load
-  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([0]))
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+  ;['uRes', 'uTime', 'uOpen', 'uSpin', 'uPtr', 'uSC', 'uSR', 'uSOut', 'uSeed', 'uB', 'uBS', 'uDpr'].forEach((k) => (U[k] = gl!.getUniformLocation(prog!, k)))
+  // the wreath height map (blank until the reliefs load) and the baked backdrop it feeds
+  wreathTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, wreathTex)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([0])); texParams()
+  for (let i = 0; i < 2; i++) {
+    const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, BN, BN, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); texParams()
+    const fbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    rt.push({ tex, fbo })
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   const imgs = Object.values(RELIEFS).map((u) => { const i = new Image(); i.src = u; return i })
   Promise.all(imgs.map((i) => new Promise((r) => { i.onload = r; i.onerror = r }))).then(() => {
     const w = bakeWreath(imgs)
-    gl!.bindTexture(gl!.TEXTURE_2D, tex)
+    gl!.bindTexture(gl!.TEXTURE_2D, wreathTex)
     gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.LUMINANCE, gl!.LUMINANCE, gl!.UNSIGNED_BYTE, w)
+    wreathReady = true; bakedFor = 0
+    bake(window.innerWidth, window.innerHeight)
   })
   window.addEventListener('pointermove', (e) => { fx.ptr = [e.clientX, e.clientY] })
   window.addEventListener('wheel', (e) => { if (fx.open > 0.5) fx.spinV += e.deltaY * 0.00012 }, { passive: true })
@@ -212,6 +259,33 @@ function init() {
   return true
 }
 
+/** Bake the backdrop for a screen this size: heights into one texture, then normals from them.
+    Runs once when the reliefs load, and again only if the window grows or shrinks a lot. */
+function bake(cssW: number, cssH: number) {
+  if (!gl || !wreathReady) return
+  const side = Math.ceil(Math.hypot(cssW, cssH) + 8)
+  if (bakedFor && side <= bakedFor * 1.12 && side >= bakedFor * 0.7) return
+  const g = gl
+  g.viewport(0, 0, BN, BN)
+  g.useProgram(bakeH)
+  g.bindFramebuffer(g.FRAMEBUFFER, rt[0].fbo)
+  g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, wreathTex)
+  g.uniform1i(g.getUniformLocation(bakeH!, 'uW'), 0)
+  g.uniform1f(g.getUniformLocation(bakeH!, 'uWS'), Math.max(cssW, cssH) * 1.18)
+  g.uniform1f(g.getUniformLocation(bakeH!, 'uBS'), side)
+  g.uniform1f(g.getUniformLocation(bakeH!, 'uN'), BN)
+  g.drawArrays(g.TRIANGLES, 0, 3)
+  g.useProgram(bakeN)
+  g.bindFramebuffer(g.FRAMEBUFFER, rt[1].fbo)
+  g.bindTexture(g.TEXTURE_2D, rt[0].tex)
+  g.uniform1i(g.getUniformLocation(bakeN!, 'uA'), 0)
+  g.uniform1f(g.getUniformLocation(bakeN!, 'uBS'), side)
+  g.uniform1f(g.getUniformLocation(bakeN!, 'uN'), BN)
+  g.drawArrays(g.TRIANGLES, 0, 3)
+  g.bindFramebuffer(g.FRAMEBUFFER, null)
+  bakedFor = side; bakeSide = side
+}
+
 const active = () => fx.open > 0.001 || fx.sr > 0.5
 
 /** Draw one frame at time t (seconds). The recorder calls this directly. */
@@ -220,13 +294,18 @@ export function renderFx(t: number, dt = 1 / 60) {
   const on = active()
   canvas.style.visibility = on ? 'visible' : 'hidden'
   if (!on) return
-  const dpr = Math.min(window.devicePixelRatio || 1, CAPTURE ? 1 : 1.5)
+  if (fx.open > 0.001) bake(window.innerWidth, window.innerHeight)
+  const dpr = Math.min(window.devicePixelRatio || 1, CAPTURE ? 1 : 1.25)
   const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr)
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+  gl.useProgram(prog)
   gl.viewport(0, 0, w, h)
   // the wreath keeps a slow drift and coasts after a scroll
   fx.spin += (0.02 + fx.spinV * 60) * dt
   fx.spinV *= Math.pow(0.93, dt * 60)
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rt[1].tex)
+  gl.uniform1i(U.uB, 0)
+  gl.uniform1f(U.uBS, bakeSide)
   gl.uniform2f(U.uRes, w, h)
   gl.uniform1f(U.uDpr, dpr)
   gl.uniform1f(U.uTime, t)
@@ -237,7 +316,6 @@ export function renderFx(t: number, dt = 1 / 60) {
   gl.uniform1f(U.uSR, fx.sr)
   gl.uniform1f(U.uSOut, fx.sout)
   gl.uniform1f(U.uSeed, fx.seed)
-  gl.uniform1i(U.uW, 0)
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
 }
