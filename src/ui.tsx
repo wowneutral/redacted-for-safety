@@ -148,15 +148,15 @@ export function Player({ open, onClose }: { open: boolean; onClose: () => void }
   )
 }
 
-/* ---------------- the crest: a thin shield with the initials, the S half redacted ---------------- */
+/* ---------------- the crest: a thin shield with RFS, and a redaction bar under it ---------------- */
 export function Crest({ className = '' }: { className?: string }) {
   return (
     <svg className={`crest ${className}`} viewBox="0 0 60 76" aria-hidden="true">
       <path d="M4 3.5 H56 V40 C56 57 43 67.5 30 72.5 C17 67.5 4 57 4 40 Z" fill="none" stroke="currentColor" strokeWidth="1.1" />
       <path d="M8 7.5 H52 V40 C52 54.5 41 63.6 30 68 C19 63.6 8 54.5 8 40 Z" fill="none" stroke="currentColor" strokeWidth="0.5" />
-      <text x="30" y="44" textAnchor="middle" className="crest__rs">R<tspan dx="1">S</tspan></text>
-      <rect x="31.5" y="33.6" width="14" height="4.6" fill="currentColor" />
-      <path d="M17 52.5 H43" stroke="currentColor" strokeWidth="0.5" />
+      <text x="30.4" y="41" textAnchor="middle" className="crest__rs">RFS</text>
+      <rect x="15" y="46.5" width="30" height="3.4" fill="currentColor" />
+      <path d="M21 55.5 H39" stroke="currentColor" strokeWidth="0.5" />
     </svg>
   )
 }
@@ -216,22 +216,27 @@ export function Teach() {
     const ul = ref.current
     if (!ul || reduced) return
     const imgs = [...ul.querySelectorAll<HTMLElement>('.teach__img')]
-    let lastY = window.scrollY, v = 0, raf = 0
+    let lastY = window.scrollY, v = 0, raf = 0, still = 0
+    imgs.forEach((im, i) => im.style.setProperty('--s', String(i % 2 ? 1 : -1)))
+    // runs only while the list is on screen, and stops writing styles once the page is still
     const tick = () => {
       const y = window.scrollY
       v += ((y - lastY) - v) * 0.18
       lastY = y
+      if (Math.abs(v) < 0.05) { if (still++ > 2) { raf = requestAnimationFrame(tick); return } } else still = 0
       const k = Math.min(1, Math.abs(v) / 28)
       imgs.forEach((im, i) => {
-        const side = i % 2 ? 1 : -1
         im.style.setProperty('--k', k.toFixed(3))
         im.style.setProperty('--v', (Math.max(-60, Math.min(60, v)) * (0.8 + (i % 3) * 0.35)).toFixed(1))
-        im.style.setProperty('--s', String(side))
       })
       raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    const io = new IntersectionObserver(([e]) => {
+      cancelAnimationFrame(raf); raf = 0
+      if (e.isIntersecting) { lastY = window.scrollY; raf = requestAnimationFrame(tick) }
+    })
+    io.observe(ul)
+    return () => { cancelAnimationFrame(raf); io.disconnect() }
   }, [])
   return (
     <ul className="teach" ref={ref} onPointerLeave={() => setHover(-1)}>

@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } f
 import Lenis from 'lenis'
 import { ORG, CONTACT, SERVICES, RECORD, STORY, CREDITS, SITE_BY } from './content'
 import { checkReveal, countAndStamp, drawLines, gsap, reduced, reveal, ScrollTrigger, sweep } from './fx/motion'
-import { renderFx, setMenu as fxMenu, splat, unsplat } from './fx/overlay'
+import { fxReady, renderFx, setMenu as fxMenu, splat, unsplat } from './fx/overlay'
 import { Crest, Cursor, Faq, Logo, Menu, Player, Reel, SoundHint, SoundToggle, Team, Teach, useSound } from './ui'
 
 const World = lazy(() => import('./scene/World'))
@@ -66,7 +66,11 @@ export default function App() {
     return () => clearTimeout(t)
   }, [count, ready])
   useEffect(() => { document.documentElement.classList.toggle('no-gl', !gl) }, [gl])
-  useEffect(() => { document.documentElement.classList.toggle('is-lifted', lifted) }, [lifted])
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-lifted', lifted)
+    // warm up the menu backdrop while nobody is looking, so opening the menu costs nothing
+    if (lifted) { const w = window as unknown as { requestIdleCallback?: (f: () => void) => void }; (w.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1200)))(() => fxReady()) }
+  }, [lifted])
 
   // first click anywhere (outside the sound button) turns the sound on, as on a gallery site
   useEffect(() => {
@@ -83,7 +87,15 @@ export default function App() {
     document.documentElement.classList.toggle('is-locked', menu || player)
     document.documentElement.classList.toggle('is-menu', menu)
   }, [menu, player])
-  const toggleMenu = useCallback((open: boolean) => { setMenu(open); fxMenu(open) }, [])
+  // the wall underneath stops drawing while the menu covers it, so the menu gets the whole GPU
+  const menuT = useRef(0)
+  const pauseWall = (on: boolean) => { import('./scene/World').then((w) => w.wall.pause(on)) }
+  const toggleMenu = useCallback((open: boolean) => {
+    setMenu(open); fxMenu(open)
+    clearTimeout(menuT.current)
+    if (open) menuT.current = window.setTimeout(() => pauseWall(true), 1350)
+    else pauseWall(false)
+  }, [])
 
   useEffect(() => {
     const offs: (() => void)[] = []
@@ -168,6 +180,7 @@ export default function App() {
     const t = document.querySelector(href) as HTMLElement | null
     if (reduced) { setMenu(false); fxMenu(false); t?.scrollIntoView(); return }
     await splat(x, y)
+    clearTimeout(menuT.current); pauseWall(false)
     setMenu(false); fxMenu(false)
     const l = lenisRef.current
     if (t) { if (l) { l.start(); l.scrollTo(t, { immediate: true, force: true }) } else t.scrollIntoView() }

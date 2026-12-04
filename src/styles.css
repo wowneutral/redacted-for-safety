@@ -55,6 +55,7 @@ main > section { position: relative; }
 .sweep { --sw: 0; }
 .sweep[data-in] { --sw: 1; }
 .sweep[data-in] .sl { --sw: 1; }
+.sweep[data-done] .sl { -webkit-mask-image: none; mask-image: none; transform: none; opacity: 1; transition: none; }
 .why__body.sweep .sl, .mission__line.sweep .sl, .team__intro.sweep .sl, .label.sweep .sl, .record__growing.sweep .sl { text-align: inherit; }
 
 /* ---------- opening ---------- */
@@ -81,7 +82,7 @@ html:not(.is-lifted) .top__brand, html:not(.is-lifted) .top__menu { opacity: 0; 
 .top__desc { margin: 2px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.45; color: var(--ink-2); transition: color 0.6s; }
 html.is-menu .top__desc { color: #8d8b85; }
 .crest { display: block; overflow: visible; }
-.crest__rs { font-family: var(--serif); font-size: 27px; font-weight: 300; fill: currentColor; letter-spacing: -0.02em; }
+.crest__rs { font-family: var(--serif); font-size: 20px; font-weight: 350; fill: currentColor; letter-spacing: 0.04em; }
 .top__menu { position: relative; background: none; border: 0; padding: 4px 0; font-family: var(--sans); font-size: 13px; cursor: pointer; overflow: hidden; height: 1.75em; }
 .top__menu span { display: block; transition: transform 0.7s var(--ease); }
 .top__menu-b { position: absolute; left: 0; top: 4px; transform: translateY(140%); }
