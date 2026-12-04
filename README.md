@@ -23,7 +23,7 @@ Each relief's position, and how much of it shows before the pointer finds it, is
 
     npm run build
 
-makes `dist/`, a static site. With Cloudflare Pages connected to the GitHub repo, every push rebuilds it.
+makes `dist/`, a static site. On GitHub, `.github/workflows/pages.yml` builds it on every push to `main` and publishes it with GitHub Pages (set Settings, Pages, Source to "GitHub Actions" once).
 
 ## Check it
 
