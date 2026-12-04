@@ -31,7 +31,7 @@ makes `dist/`, a static site. On GitHub, `.github/workflows/pages.yml` builds it
 
 ## The showreel
 
-`tools/reel.html` is the reel as a WebGL scene: a raking light over the same reliefs, ink, the cracked dark wall and the crest. `test/reelrec.mjs` renders it frame by frame, and ffmpeg joins the frames and the score into `public/media/reel.mp4`.
+`tools/reel2.html` is the reel as a 3D scene: one long plaster wall holding the reliefs and the RFS crest, ray-marched as a height field so a camera can fly low across it. The hummingbirds rise out of the plaster as a raking light passes, the camera glides past the parrots, a drop of ink falls and floods the carving around the squirrels, the wall cracks with light, and the crest rises out of the dark. `REEL=reel2 node test/reelrec.mjs <dir>` renders it frame by frame, and ffmpeg joins the frames and the score into `public/media/reel.mp4`. (`tools/reel.html` is the earlier, flat version.)
 
 ## Credits
 
