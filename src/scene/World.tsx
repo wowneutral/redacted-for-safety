@@ -22,6 +22,14 @@ export const menuAmt = { current: 0 }
 
 export const pointer = { x: -1, y: -1, px: -1, py: -1, active: 0 } // screen pixels
 
+/** Stop drawing the wall while something covers the whole screen (the open menu). */
+export const wall = { pause: (_on: boolean) => {} }
+function FrameCtl() {
+  const setFrameloop = useThree((s) => s.setFrameloop)
+  useEffect(() => { wall.pause = (on: boolean) => { if (!CAPTURE) setFrameloop(on ? 'never' : 'always') }; return () => { wall.pause = () => {} } }, [setFrameloop])
+  return null
+}
+
 function readLayout() {
   const s = window.scrollY
   const rect = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top + s, w: r.width, h: r.height } }
@@ -71,22 +79,23 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<5;i++){ s += a*vn(p); p *= 2.02; a *= .5; } return s; }
 
-// page pixel -> height in page pixels
-float height(vec2 pg, vec2 scr){
-  vec4 t = texture2D(uH, pg / uDoc);
+// how much of the relief shows here: the pointer's trail, or a patch that is always out.
+// Worked out once per pixel (it changes slowly), not for every height sample.
+float revealAt(vec2 pg, vec2 scr){
   float trail = texture2D(uTrail, vec2(scr.x, uRes.y - scr.y) / uRes).r;
-  // the always-visible patches grow in: across the hero from the right on load,
-  // and further down the page as each patch rises up the screen
   float jag = texture2D(uP, pg / 700.).r - .5;
-  float show = t.b;
+  float show = texture2D(uH, pg / uDoc).b;
   if (pg.y < uRes.y * 1.05) show *= smoothstep(0., .18, pg.x / uRes.x - (1. - uGrow * 1.25) + jag * .25);
   else show *= smoothstep(1.08, .62, scr.y / uRes.y + jag * .3);
-  float reveal = max(smoothstep(0., 1., max(trail, show)), uAll);
+  return max(smoothstep(0., 1., max(trail, show)), uAll);
+}
+float REV; float RISE;
+// page pixel -> height in page pixels
+float height(vec2 pg){
+  vec4 t = texture2D(uH, pg / uDoc);
   // the reliefs: a faint ghost of each is always in the plaster, the pointer brings it out
-  float relief = t.a * 26. * max(reveal, .07) + t.r * 6.5 * reveal;
-  // words rise out of the wall as they move up the screen
-  float rise = smoothstep(.98, .5, scr.y / uRes.y) ;
-  float words = t.g * 7. * mix(.0, 1., rise) * uWords;
+  float relief = t.a * 26. * max(REV, .07) + t.r * 6.5 * REV;
+  float words = t.g * 7. * RISE * uWords;
   float grit = (texture2D(uP, pg / ${PLASTER_TILE}.).r - .5) * 1.5;
   return relief + words + grit;
 }
@@ -94,10 +103,12 @@ float height(vec2 pg, vec2 scr){
 void main(){
   vec2 scr = vec2(vUv.x, 1. - vUv.y) * uRes;           // screen px, y down
   vec2 pg = vec2(scr.x, scr.y + uScroll - uMenu * 70.);   // page px (the wall slides a little when the menu opens)
+  REV = revealAt(pg, scr);
+  RISE = smoothstep(.98, .5, scr.y / uRes.y);
   float e = 1.2;
-  float hc = height(pg, scr);
-  float hx = height(pg + vec2(e, 0.), scr + vec2(e, 0.)) - height(pg - vec2(e, 0.), scr - vec2(e, 0.));
-  float hy = height(pg + vec2(0., e), scr + vec2(0., e)) - height(pg - vec2(0., e), scr - vec2(0., e));
+  float hc = height(pg);
+  float hx = height(pg + vec2(e, 0.)) - height(pg - vec2(e, 0.));
+  float hy = height(pg + vec2(0., e)) - height(pg - vec2(0., e));
   vec3 n = normalize(vec3(-hx / (2.*e), hy / (2.*e), 1.));   // y flipped: screen y runs down
   vec3 L = normalize(vec3(-.55, .62, .56));                  // soft light from the upper left
   float flatL = dot(vec3(0., 0., 1.), L);
@@ -106,9 +117,9 @@ void main(){
   // soft shadow: walk toward the light and see if the relief rises above the ray
   vec2 dir = normalize(vec2(L.x, -L.y));   // toward the light, in page pixels (y down)
   float occ = 0.;
-  for (int i = 1; i <= 5; i++) {
-    float s = float(i) * 3.4;
-    float hh = height(pg + dir * s, scr + dir * s);
+  for (int i = 1; i <= 4; i++) {
+    float s = float(i) * 4.2;
+    float hh = height(pg + dir * s);
     occ = max(occ, (hh - hc - s * .67) / 6.);
   }
   float shadow = 1. - clamp(occ, 0., 1.) * .2;
@@ -216,7 +227,7 @@ function Wall({ layout, ink, grow, words }: { layout: ReturnType<typeof readLayo
 
 export default function World({ ink, grow, onReady }: { ink: React.RefObject<number>; grow: React.RefObject<number>; onReady: () => void }) {
   const [layout, setLayout] = useState<ReturnType<typeof readLayout> | null>(null)
-  const maxDpr = window.innerWidth < 760 ? 1.25 : 1.5
+  const maxDpr = 1.25
   const [dpr, setDpr] = useState(maxDpr)
   useEffect(() => {
     let t = 0
@@ -247,6 +258,7 @@ export default function World({ ink, grow, onReady }: { ink: React.RefObject<num
         {!CAPTURE && <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />}
         {layout && <Wall layout={layout} ink={ink} grow={grow} words={1} />}
         {layout && <Ready onReady={onReady} />}
+        <FrameCtl />
       </Canvas>
     </div>
   )
