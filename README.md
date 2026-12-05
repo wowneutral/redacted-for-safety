@@ -23,7 +23,10 @@ Each relief's position, and how much of it shows before the pointer finds it, is
 
     npm run build
 
-makes `dist/`, a static site. On GitHub, `.github/workflows/pages.yml` builds it on every push to `main` and publishes it with GitHub Pages (set Settings, Pages, Source to "GitHub Actions" once).
+makes `dist/`, a static site. Every push to `main` publishes it in two places:
+
+- https://redactedforsafety.pages.dev (Cloudflare Pages, connected to this repo; build `npm run build`, output `dist`)
+- https://wowneutral.github.io/redacted-for-safety/ (GitHub Pages, through `.github/workflows/pages.yml`)
 
 ## Check it
 
