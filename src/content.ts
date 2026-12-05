@@ -135,6 +135,7 @@ export const FAQ = [
 ]
 
 export const SITE_BY = 'Armaan Seth'
+export const SITE_BY_URL = 'https://armaanseth.pages.dev/'
 
 export const CREDITS =
   'Reliefs carved from public domain plates: John James Audubon, The Birds of America and The Viviparous Quadrupeds of North America; Pierre-Joseph Redouté, Les Roses and Les Liliacées.'

@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Lenis from 'lenis'
-import { ORG, CONTACT, SERVICES, RECORD, STORY, CREDITS, SITE_BY } from './content'
+import { ORG, CONTACT, SERVICES, RECORD, STORY, CREDITS, SITE_BY, SITE_BY_URL } from './content'
 import { checkReveal, countAndStamp, drawLines, gsap, reduced, reveal, ScrollTrigger, sweep } from './fx/motion'
 import { fxReady, renderFx, setMenu as fxMenu, splat, unsplat } from './fx/overlay'
 import { Crest, Cursor, Faq, Logo, Menu, Player, Reel, SoundHint, SoundToggle, Team, Teach, useSound } from './ui'
@@ -358,7 +358,7 @@ export default function App() {
           </div>
           <footer className="foot">
             <p>&copy; 2026 {ORG.name}. Run by students from small schools.</p>
-            <p>Site by {SITE_BY}</p>
+            <p>Site by <a className="foot__by" href={SITE_BY_URL} target="_blank" rel="noreferrer">{SITE_BY}</a></p>
             <p className="foot__credits">{CREDITS}</p>
           </footer>
         </section>

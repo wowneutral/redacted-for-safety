@@ -253,6 +253,8 @@ html.is-inked .end { color: var(--paper); }
 .contact__p a:hover { background-size: 100% 1px; }
 .foot { margin-top: 10svh; padding-top: 18px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); display: flex; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; font-family: var(--sans); font-size: 12px; opacity: 0.72; }
 .foot p { margin: 0; }
+.foot__by { text-decoration: none; background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size 0.8s var(--ease); }
+.foot__by:hover { background-size: 0 1px; }
 .foot__credits { flex-basis: 100%; opacity: 0.7; max-width: 90ch; }
 html.no-gl .end { background: var(--ink); color: var(--paper); }
 
