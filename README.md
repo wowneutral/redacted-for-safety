@@ -4,7 +4,7 @@ The site for RFS: one plaster wall, drawn by a shader, with bas-reliefs of birds
 
 Vite, React, three.js (react-three-fiber), GSAP, Lenis.
 
-Site by Armaan Seth.
+Site by [Armaan Seth](https://armaanseth.pages.dev/).
 
 ## Run it
 
